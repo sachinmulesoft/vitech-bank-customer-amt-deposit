@@ -1,0 +1,4 @@
+%dw 2.0
+
+type auto_e8162cf7_4f38_4d86_88e9_c048541d1c9a_Output_Variables_inputDepositAmount = Number
+

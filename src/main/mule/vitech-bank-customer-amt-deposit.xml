@@ -1,0 +1,209 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns:email="http://www.mulesoft.org/schema/mule/email" xmlns:sockets="http://www.mulesoft.org/schema/mule/sockets" xmlns:db="http://www.mulesoft.org/schema/mule/db" xmlns="http://www.mulesoft.org/schema/mule/core" xmlns:apikit="http://www.mulesoft.org/schema/mule/mule-apikit" xmlns:doc="http://www.mulesoft.org/schema/mule/documentation" xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core" xmlns:http="http://www.mulesoft.org/schema/mule/http" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd http://www.mulesoft.org/schema/mule/mule-apikit http://www.mulesoft.org/schema/mule/mule-apikit/current/mule-apikit.xsd http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd 
+http://www.mulesoft.org/schema/mule/db http://www.mulesoft.org/schema/mule/db/current/mule-db.xsd
+http://www.mulesoft.org/schema/mule/sockets http://www.mulesoft.org/schema/mule/sockets/current/mule-sockets.xsd
+http://www.mulesoft.org/schema/mule/email http://www.mulesoft.org/schema/mule/email/current/mule-email.xsd">
+    <http:listener-config name="vitech-bank-customer-amt-deposit-httpListenerConfig">
+        <http:listener-connection host="0.0.0.0" port="${http.port}" />
+    </http:listener-config>
+    <apikit:config name="vitech-bank-customer-amt-deposit-config" api="vitech-bank-customer-amt-deposit.raml" outboundHeadersMapName="outboundHeaders" httpStatusVarName="httpStatus" />
+    <configuration-properties doc:name="Configuration properties" doc:id="df1ae4e3-4d42-4d6c-8a26-f5edb8440dee" file="devConfig.yaml" />
+	<db:config name="Database_Config" doc:name="Database Config" doc:id="578cff7c-d60a-4080-a045-f57f3bdaea48" >
+		<db:my-sql-connection host="${db.host}" port="${db.port}" user="${db.user}" password="${db.password}" database="${db.database}" />
+	</db:config>
+	<email:smtp-config name="Email_SMTP" doc:name="Email SMTP" doc:id="3ec94faa-79d3-4579-97b1-baa9652e034f" >
+		<email:smtp-connection host="${email.config.host}" port="${email.config.port}" user="${email.config.user}" password="${email.config.password}" >
+			<email:properties >
+				<email:property key="mail.smtp.starttls.enable" value="true" />
+			</email:properties>
+		</email:smtp-connection>
+	</email:smtp-config>
+	<flow name="vitech-bank-customer-amt-deposit-main">
+        <http:listener config-ref="vitech-bank-customer-amt-deposit-httpListenerConfig" path="/api/*">
+            <http:response statusCode="#[vars.httpStatus default 200]">
+                <http:headers>#[vars.outboundHeaders default {}]</http:headers>
+            </http:response>
+            <http:error-response statusCode="#[vars.httpStatus default 500]">
+                <http:body>#[payload]</http:body>
+                <http:headers>#[vars.outboundHeaders default {}]</http:headers>
+            </http:error-response>
+        </http:listener>
+        <apikit:router config-ref="vitech-bank-customer-amt-deposit-config" />
+        <error-handler>
+            <on-error-propagate type="APIKIT:BAD_REQUEST">
+                <ee:transform doc:name="Transform Message">
+                    <ee:message>
+                        <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{message: "Bad request"}]]></ee:set-payload>
+                    </ee:message>
+                    <ee:variables>
+                        <ee:set-variable variableName="httpStatus">400</ee:set-variable>
+                    </ee:variables>
+                </ee:transform>
+            </on-error-propagate>
+            <on-error-propagate type="APIKIT:NOT_FOUND">
+                <ee:transform doc:name="Transform Message">
+                    <ee:message>
+                        <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{message: "Resource not found"}]]></ee:set-payload>
+                    </ee:message>
+                    <ee:variables>
+                        <ee:set-variable variableName="httpStatus">404</ee:set-variable>
+                    </ee:variables>
+                </ee:transform>
+            </on-error-propagate>
+            <on-error-propagate type="APIKIT:METHOD_NOT_ALLOWED">
+                <ee:transform doc:name="Transform Message">
+                    <ee:message>
+                        <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{message: "Method not allowed"}]]></ee:set-payload>
+                    </ee:message>
+                    <ee:variables>
+                        <ee:set-variable variableName="httpStatus">405</ee:set-variable>
+                    </ee:variables>
+                </ee:transform>
+            </on-error-propagate>
+            <on-error-propagate type="APIKIT:NOT_ACCEPTABLE">
+                <ee:transform doc:name="Transform Message">
+                    <ee:message>
+                        <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{message: "Not acceptable"}]]></ee:set-payload>
+                    </ee:message>
+                    <ee:variables>
+                        <ee:set-variable variableName="httpStatus">406</ee:set-variable>
+                    </ee:variables>
+                </ee:transform>
+            </on-error-propagate>
+            <on-error-propagate type="APIKIT:UNSUPPORTED_MEDIA_TYPE">
+                <ee:transform doc:name="Transform Message">
+                    <ee:message>
+                        <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{message: "Unsupported media type"}]]></ee:set-payload>
+                    </ee:message>
+                    <ee:variables>
+                        <ee:set-variable variableName="httpStatus">415</ee:set-variable>
+                    </ee:variables>
+                </ee:transform>
+            </on-error-propagate>
+            <on-error-propagate type="APIKIT:NOT_IMPLEMENTED">
+                <ee:transform doc:name="Transform Message">
+                    <ee:message>
+                        <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{message: "Not Implemented"}]]></ee:set-payload>
+                    </ee:message>
+                    <ee:variables>
+                        <ee:set-variable variableName="httpStatus">501</ee:set-variable>
+                    </ee:variables>
+                </ee:transform>
+            </on-error-propagate>
+        </error-handler>
+    </flow>
+    <flow name="vitech-bank-customer-amt-deposit-console">
+        <http:listener config-ref="vitech-bank-customer-amt-deposit-httpListenerConfig" path="/console/*">
+            <http:response statusCode="#[vars.httpStatus default 200]">
+                <http:headers>#[vars.outboundHeaders default {}]</http:headers>
+            </http:response>
+            <http:error-response statusCode="#[vars.httpStatus default 500]">
+                <http:body>#[payload]</http:body>
+                <http:headers>#[vars.outboundHeaders default {}]</http:headers>
+            </http:error-response>
+        </http:listener>
+        <apikit:console config-ref="vitech-bank-customer-amt-deposit-config" />
+        <error-handler>
+            <on-error-propagate type="APIKIT:NOT_FOUND">
+                <ee:transform doc:name="Transform Message">
+                    <ee:message>
+                        <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{message: "Resource not found"}]]></ee:set-payload>
+                    </ee:message>
+                    <ee:variables>
+                        <ee:set-variable variableName="httpStatus">404</ee:set-variable>
+                    </ee:variables>
+                </ee:transform>
+            </on-error-propagate>
+        </error-handler>
+    </flow>
+    <sub-flow name="vitech-bank-customer-amt-deposit-emil-Flow" doc:id="e8162cf7-4f38-4d86-88e9-c048541d1c9a" >
+		<logger level="INFO" doc:name="Logger" doc:id="7861a267-bfb4-4de1-ba84-367a65393e0c" message="-----------------Before Send Emial----------------"/>
+		<email:send doc:id="d60f747b-d6fb-45d1-a931-b660d7528896" config-ref="Email_SMTP" fromAddress="sachinpareetf1999@gmail.com" subject='#["Amount deposit done  for " ++ vars.inpPayload.bank as String]'>
+			<email:to-addresses >
+				<email:to-address value="sachinparitf@gmail.com" />
+			</email:to-addresses>
+			<email:body contentType="text/plain" >
+				<email:content ><![CDATA[#["This is to inform you that your account has been credited "]]]></email:content>
+			</email:body>
+		</email:send>
+		<logger level="INFO" doc:name="Logger" doc:id="09284ad9-42a2-4932-9e69-32635996ee1b" message="------------------ Email Sent Successfully----------"/>
+	</sub-flow>
+	<flow name="put:\deposit:application\json:vitech-bank-customer-amt-deposit-config">
+        <logger level="INFO" doc:name="Logger" doc:id="8a7ff333-218f-4c0b-8d2e-2d744ec764c9" message="------------------------Deposite API triggerged------------------------# #[payload]"/>
+		<set-variable value="#[%dw 2.0&#10;var inp= []&#10;output application/json&#10;---&#10;inp &lt;&lt; payload reduce ((item, accumulator) -&gt; item)]" doc:name="inpPayload" doc:id="72fb238c-8de4-4cfb-8d9d-7d45cea728c0" variableName="inpPayload"/>
+		<set-variable value="#[payload.depositAmount as Number]" doc:name="inputDepositAmount" doc:id="fcee842a-47f0-4d54-9d8e-37077d681dad" variableName="inputDepositAmount"/>
+		<db:select doc:id="6e89040a-84c1-4956-b1ec-8b2b8679dd52" config-ref="Database_Config">
+			<db:sql ><![CDATA[select * from Bank_Transactions where custAccNum =:bankAcctNum and bankName =:bankType;]]></db:sql>
+			<db:input-parameters ><![CDATA[#[{
+	"bankAcctNum": payload.accountNum,
+	"bankType": payload.bank
+}]]]></db:input-parameters>
+		</db:select>
+		<choice doc:name="Choice" doc:id="51dfc2ca-2038-4dad-bc37-dc63cc9e7344" >
+			<when expression="#[payload is Array and !isEmpty(payload)]">
+				<logger level="INFO" doc:name="Logger" doc:id="66900b96-46d9-4f94-8e2a-b4e52fc44ee9" message="----------------------Record founf before deposit amount-------------------"/>
+				<set-variable value="#[%dw 2.0&#10;output application/json&#10;---&#10;vars.inpPayload.depositAmount as Number + payload.totalBalance[0]]" doc:name="totalamount" doc:id="319f3d3d-8ffa-431a-b8ce-76557e74d69f" variableName="totalamount"/>
+				<ee:transform doc:name="Transform Message" doc:id="bf2a289c-1125-4fed-ad44-33888c1008c6">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+payload[0]]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+				<db:update doc:name="Update" doc:id="79da5999-cf0b-4bb9-8431-e3f06ec9bd9b" config-ref="Database_Config">
+					<db:sql ><![CDATA[update bank_transactions set totalBalance =:totalAmount where custAccNum =:bankacct and bankName =:bankType;]]></db:sql>
+					<db:input-parameters ><![CDATA[#[{
+	"totalAmount": payload.totalBalance + vars.inputDepositAmount,
+	"bankacct": payload.custAccNum,
+	"bankType":payload.bankName	
+}]]]></db:input-parameters>
+				</db:update>
+				<set-payload value="#[['OK']]" doc:name="Set Payload" doc:id="4d722380-6a70-4ead-a30f-b14cdc03248b" />
+				<flow-ref doc:name="Flow Reference" doc:id="da1c0612-045e-47e2-8b0e-091ae8540e25" name="vitech-bank-customer-amt-deposit-emil-Flow"/>
+				<ee:transform doc:name="Transform Message">
+            <ee:message>
+                <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+  status: "amount deposit successfully done for the account number " ++ vars.inpPayload.accountNum as Number
+}  ]]></ee:set-payload>
+            </ee:message>
+        </ee:transform>
+			</when>
+			<otherwise >
+				<ee:transform doc:name="Transform Message" doc:id="d9ebea1c-33fd-4165-9499-4c9f7a8ceaba" >
+					<ee:message >
+						<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+"Your account number not " ++ vars.inpPayload.accountNum as Number  ++ "exists in database! please try with different account number"]]></ee:set-payload>
+					</ee:message>
+				</ee:transform>
+				<logger level="INFO" doc:name="Logger" doc:id="1f37ced3-7149-4e08-b5e3-e183306a3658" />
+			</otherwise>
+		</choice>
+    </flow>
+</mule>
